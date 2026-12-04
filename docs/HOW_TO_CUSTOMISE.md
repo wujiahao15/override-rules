@@ -49,7 +49,7 @@ export const ARG_DEFAULTS = {
 
 ## 调整代理组
 
-如果你需要调整生成的代理组（Proxy Groups），或需要添加新的国家/地区节点分组，请编辑 `catalog/group-names.ts`、`catalog/icons.ts` 与 `catalog/service-groups.ts`。
+服务组的名称、图标和输出顺序由 `catalog/group-names.ts`、`catalog/icons.ts` 与 `catalog/service-groups.ts` 定义。各服务组共用 `builders/selectors.ts` 中生成的候选列表。
 
 **添加新的代理组名称：**
 
@@ -77,20 +77,18 @@ export const ICONS = {
 
 ```typescript
 // catalog/service-groups.ts
-export const serviceGroups: ServiceGroupDef[] = [
+export const serviceGroups = [
     // ... 已有服务组 ...
     {
         name: PROXY_GROUPS.MY_CUSTOM_GROUP,
         icon: ICONS.myCustomGroup,
-        // ctx 包含 flags / nodes / lists，可按需挑选候选代理
-        proxies: (ctx) => ctx.lists.defaultProxies,
     },
-];
+] as const;
 ```
 
 ## 调整国家/地区匹配规则
 
-脚本会根据`countriesMeta`自动生成实际存在的代理组，因此只需修改国家/地区元数据即可。
+脚本根据 `countriesMeta` 匹配地区。至少有两个地区满足 `threshold` 时，才会为各个达标地区生成代理组。
 
 在 `catalog/countries.ts` 的 `countriesMeta` 中，你可以修改节点的正则匹配 `pattern` 以及代理组显示的 `icon`。`weight` 用于控制代理组在列表中的排序（越小越靠前）。
 
@@ -125,7 +123,7 @@ export const ruleSets = {
 } satisfies Record<string, RuleProvider>;
 ```
 
-接着，在 `builders/rules.ts` 中将流量分配至对应的代理组。规则集名称通过 `ruleSet()` 生成，其键受 `RuleSetKey` 类型约束，写错会在编译期报错：
+接着，在 `builders/rules.ts` 中将流量分配至对应的代理组。`ruleSet()` 通过 `RuleSetKey` 限定可用的规则集名称。
 
 ```typescript
 // builders/rules.ts
@@ -134,7 +132,6 @@ import { ruleSet } from "../catalog/rule-sets";
 
 // 在 buildRules() 返回的数组中：
 ruleSet("exampleProvider", PROXY_GROUPS.MY_CUSTOM_GROUP),
-// 如果没有在 group-names 中添加新代理组，也可以直接用 PROXY_GROUPS.SELECT 等
 ```
 
 ### 使用 GeoSite 数据库
@@ -145,8 +142,9 @@ ruleSet("exampleProvider", PROXY_GROUPS.MY_CUSTOM_GROUP),
 // builders/rules.ts
 // 在 buildRules() 返回的数组中！
 `GEOSITE,CATEGORY-PORN,${PROXY_GROUPS.MY_CUSTOM_GROUP}`,    // 示例：添加成人内容集合，GeoSite 规则大小写不敏感。
-// 如果没有在 group-names 中添加新代理组，也可以直接用现有的 PROXY_GROUPS.SELECT 等
 ```
+
+通用流量可引用 `PROXY_GROUPS.GLOBAL`，它对应 Mihomo 内置的 `GLOBAL`。需要始终直连或拦截的规则可直接使用 `DIRECT` 或 `REJECT`。
 
 ## 构建并使用你的定制脚本
 

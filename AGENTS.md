@@ -40,7 +40,7 @@ npm run format:check && npm run lint && npm run typecheck && npm test && npm run
 
 ## 1. 这是什么
 
-本项目为 **Mihomo/Clash 订阅覆写工具**：读取上游订阅的代理节点，按落地/非落地、国家/地区、低倍率、Tailscale 等维度分类，再生成代理组、分流规则、DNS、TUN 等配置。
+本项目为 **Mihomo/Clash 订阅覆写工具**：读取上游订阅的代理节点，按国家/地区和 Tailscale 分类，生成地区、谷歌和 AI 代理组，以及分流规则、DNS 和 TUN 配置。
 
 项目同时产出两种形式：
 
@@ -74,7 +74,7 @@ npm run format:check && npm run lint && npm run typecheck && npm test && npm run
 $arguments
   → buildFeatureFlags()      // args
   → analyzeNodes()           // analysis
-  → buildBaseLists()         // builders/selectors.ts
+  → buildServiceCandidates() // builders/selectors.ts
   → buildProxyGroups()       // builders/proxy-groups.ts
   → assembleConfig()         // builders/config.ts
 ```
@@ -85,7 +85,7 @@ $arguments
 | --- | --- |
 | `main.ts` | JS 覆写入口；读取 `$arguments`、编排流程、暴露 `globalThis.main` |
 | `args/` | URL 参数解析；默认值的唯一来源是 `schema.ts` |
-| `analysis/` | 节点分类：落地/非落地、国家/地区、低倍率、Tailscale |
+| `analysis/` | 节点分类：国家/地区、Tailscale |
 | `builders/` | 纯构建函数：候选列表、代理组、规则、DNS、TUN、最终配置 |
 | `catalog/` | 声明式数据：组名、图标、国家元数据、服务组、规则集、DNS 常量 |
 | `domain/` | 代理组工厂；字段顺序与空候选兜底集中在此 |
@@ -220,7 +220,7 @@ $arguments
 - 源码扁平放在项目根目录（无 `src` 目录层）。新增顶层源码目录时，需同步四处路径配置：`tsconfig.json` 的 `include`、`knip.json` 的 `project`、`package.json` 中 `test:cov` 的 `--include`、`.github/workflows/preview.yaml` 的 `paths` 过滤。
 - 代理组的字段顺序由 `domain/proxy-group.ts` 的工厂函数统一保证，不要在调用处随意调整。
 - 空候选组补 `DIRECT` 的兜底逻辑集中在 `domain/proxy-group.ts`，不要重复实现。
-- `"节点"` 后缀只在展示层（`buildBaseLists()` / `buildProxyGroups()`）通过 `countryGroupName()` 拼接，分类层不涉及。
+- `"节点"` 后缀只在展示层（`buildServiceCandidates()` / `buildProxyGroups()`）通过 `countryGroupName()` 拼接，分类层不涉及。
 - 规则集引用统一通过 `ruleSet(key, target)` 生成，保持 `RuleSetKey` 的编译期约束。
 - 类型按域拆分，不要把新类型都堆进单个全局文件。
 

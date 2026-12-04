@@ -1,6 +1,6 @@
 # override-rules 架构文档
 
-本项目是一个 Mihomo/Clash 订阅覆写脚本。它拦截上游订阅配置中的代理节点，按落地/非落地、国家和地区进行多维度分类，并按照预设的规则与策略组将其重组为优化后的 Clash 配置——包含代理组、路由规则、DNS 及 TUN 支持。
+本项目为 Mihomo/Clash 生成订阅覆写配置。它对上游节点进行地区分类，生成「AI服务」「谷歌服务」和达标地区的代理组，并输出分流规则、DNS 及 TUN 配置。
 
 源码采用「声明式数据 / 纯构建逻辑 / 组装入口」三层结构：`catalog/` 存放可独立修改的数据，`builders/` 存放不持有状态的纯函数，`main.ts` 只做流程编排。
 
@@ -23,17 +23,18 @@ flowchart TD
         BFF --> FF["FeatureFlags"]
     end
 
-    subgraph Parser["3. 节点多维度分类 (analysis)"]
+    subgraph Parser["3. 节点分类 (analysis)"]
         CP --> AN["analyzeNodes()"]
-        AN --> NA["NodeAnalysis<br/>(landing / countryNodes / lowCost / tailscale)"]
+        AN --> NA["NodeAnalysis<br/>(regularNodes / countryNodes / tailscaleNodes)"]
     end
 
     subgraph Builders["4. 配置构建 (builders + catalog)"]
-        NA --> BBL["buildBaseLists()"]
+        NA --> BSC["buildServiceCandidates()"]
         NA --> BPG["buildProxyGroups()"]
         FF --> BPG
-        BBL --> BL["BaseLists"]
-        BL --> BPG
+        FF --> BSC
+        BSC --> SC["serviceCandidates"]
+        SC --> BPG
         BPG --> PG["proxy-groups"]
     end
 
@@ -52,8 +53,8 @@ flowchart TD
 |------|----------|------|
 | 输入 | — | 上游订阅传入的代理节点列表 (`config.proxies`)、可继承的 `hosts`/DNS 字段与用户提供的 URL 覆写参数 (`$arguments`) |
 | 参数解析 | `args/` | 将原始字符串参数转换为类型安全的 `FeatureFlags` 对象；默认值集中在 `schema.ts` |
-| 节点分类 | `analysis/` | 将节点按落地/非落地、所属国家/地区、低价节点和 Tailscale 类型分类；按阈值提取活跃国家名称 |
-| 配置构建 | `builders/` + `catalog/` | 先生成基础代理选择列表 (`BaseLists`)，再按声明式目录生成服务组、条件组、国家/地区组和 Tailscale 组 |
+| 节点分类 | `analysis/` | 区分普通节点和 Tailscale 节点，按地区匹配规则与阈值确定地区组 |
+| 配置构建 | `builders/` + `catalog/` | 构建服务组共享的候选列表，再生成 AI、谷歌和地区代理组 |
 | 最终组装 | `main.ts` + `builders/config.ts` | 将原始节点、代理组、规则、Rule Provider、DNS、TUN、Geo 数据源及必要的上游字段拼装为最终 `ClashConfig` |
 
 ---
@@ -73,15 +74,14 @@ flowchart TD
 | `catalog/icons.ts` | 代理组图标集中定义 | `ICONS` |
 | `catalog/group-names.ts` | 代理组名称与命名辅助 | `PROXY_GROUPS`, `NODE_SUFFIX`, `countryGroupName()` |
 | `catalog/countries.ts` | 国家/地区元数据；派生匹配正则 | `countriesMeta`, `countryRegexMap`, `countryExcludeRegexMap` |
-| `catalog/low-cost.ts` | 低倍率节点匹配器 | `LOW_COST_NODE_MATCHER` |
 | `catalog/service-groups.ts` | 服务代理组的声明式目录 | `serviceGroups` |
 | `catalog/rule-sets.ts` | Rule Provider 注册表（强类型键） | `ruleSets`, `RuleSetKey`, `ruleSet()` |
-| `analysis/classify.ts` | 节点多维度分类 | `analyzeNodes()` |
+| `analysis/classify.ts` | 地区和 Tailscale 节点分类 | `analyzeNodes()` |
 | `analysis/active-countries.ts` | 地区阈值过滤与权重排序 | `getActiveCountryNames()` |
-| `domain/proxy-group.ts` | 代理组构造工厂（字段顺序与空候选兜底集中管理） | `buildGroupByType()`, `selectGroup()`, `urlTestGroup()`, `fallbackGroup()` |
-| `builders/selectors.ts` | 各策略组的基础候选列表 | `buildBaseLists()` |
-| `builders/proxy-groups.ts` | 代理组组装（前置/服务/尾部/地区） | `buildProxyGroups()` |
-| `builders/proxies.ts` | 按 `udp` 参数重写节点的 `udp` 字段 | `buildProxies()` |
+| `domain/proxy-group.ts` | 代理组构造工厂（字段顺序与空候选兜底集中管理） | `buildGroupByType()`, `selectGroup()` |
+| `builders/selectors.ts` | 服务组的共享候选列表 | `buildServiceCandidates()` |
+| `builders/proxy-groups.ts` | 服务组和地区组组装 | `buildProxyGroups()` |
+| `builders/proxies.ts` | 重写节点的 `udp` 字段及旧版「前置代理」引用 | `buildProxies()` |
 | `builders/rules.ts` | 路由规则构建 | `buildRules()` |
 | `builders/rule-set` 引用 | 规则集名称受 `RuleSetKey` 约束，改名可编译期报错 | — |
 | `builders/dns.ts` | DNS 核心配置生成与上游字段合并 | `buildDns()` |
@@ -89,9 +89,9 @@ flowchart TD
 | `builders/tun.ts` | TUN 模式配置 | `buildTunConfig()` |
 | `builders/full-config.ts` | `full=true` 时追加的完整内核参数 | `buildFullConfig()` |
 | `builders/geox.ts` | GeoIP/GeoSite/MMDB/ASN 数据源地址 | `geoxUrl` |
-| `builders/config.ts` | 最终配置组装（含 GLOBAL 组追加） | `assembleConfig()` |
-| `utils/primitives.ts` | 通用工具函数 | `buildList()`, `parseBool()`, `parseNumber()`, `isNotNull()` |
-| `utils/regex.ts` | 正则匹配工具 | `createCaseInsensitiveNodeMatcher()` |
+| `builders/config.ts` | 最终配置组装及选择 Tailscale 分流目标 | `assembleConfig()` |
+| `utils/primitives.ts` | 通用工具函数 | `parseBool()`, `parseNumber()`, `isNotNull()` |
+| `utils/regex.ts` | 构建和合并节点排除正则 | `buildNodeExcludeFilter()`, `combineExcludeFilters()` |
 | `scripts/yaml_generator/generator.ts` | 静态 YAML 覆写文件生成器 | 穷举参数组合，生成 `yamls/` 目录下的 768 个 YAML 配置文件；支持 `LIMIT_COMBOS` 限制生成数量 |
 | `tests/` | 轻量单元测试（`node --import tsx --test`） | 覆盖参数解析、节点分类、代理组构造、规则/DNS/TUN、最终组装 |
 
@@ -104,48 +104,39 @@ flowchart TD
 - **声明式数据与逻辑分离**：新增/调整一个服务代理组，只需在 `catalog/service-groups.ts` 增加一条记录，无需改动组装逻辑；调整图标只需改 `catalog/icons.ts`；调整参数默认值只需改 `args/schema.ts`。
 - **规则集强类型**：`rules.ts` 中所有 `RULE-SET` 引用都通过 `ruleSet(key, target)` 生成，`key` 受 `RuleSetKey` 约束，规则集改名或拼写错误会在编译期报错。
 - **字段顺序集中管理**：代理组的键插入顺序决定 YAML 输出顺序，因此各类代理组的字段顺序统一由 `domain/proxy-group.ts` 的工厂函数保证，测试中亦有断言锁定。
-- **空代理组兜底集中管理**：`selectors.ts` 只负责生成候选列表，允许出现空列表；`domain/proxy-group.ts` 的 `normalizeNodeSource()`（以及经其处理的 `buildGroupByType()`）在既无显式 `proxies` 又未启用 `include-all` 时统一补入 `DIRECT`，确保最终不会输出空组。
+- **空代理组兜底集中管理**：`domain/proxy-group.ts` 在既无显式 `proxies` 又未启用 `include-all` 时统一补入 `DIRECT`。展平服务组使用 `include-all` 时，将 `empty-fallback: DIRECT` 交给内核处理。
 - **类型按域拆分**：`types/args.ts`、`types/proxy.ts`、`types/clash.ts` 各自独立，避免单文件成为全局改动的耦合点。
 
-### 落地/非落地自动检测
+### 节点分类与代理组
 
-`dialer-proxy` 在 Clash 链式代理中表示当前节点通过指定代理拨号。脚本据此自动区分：
+`analyzeNodes()` 丢弃无名称节点，并将 `type: "tailscale"` 的节点与普通节点分开。普通节点按 `countriesMeta` 中的正则匹配及排除规则归入地区。`getActiveCountryNames()` 按 `threshold` 过滤并按地区权重排序。
 
-- 包含 `dialer-proxy: "前置代理"` 字段的节点 → **落地节点**（目标/出口节点），归入「落地节点」组
-- 其余所有节点 → **非落地节点**（中继/普通节点），归入国家地区分组和「前置代理」组
+至少有两个达标地区时，`NodeAnalysis.groupedCountries` 记录这些地区，构建层为每个地区生成 `${地区}节点` 组。达标地区不足两个时，该列表为空，服务组直接提供普通节点。
 
-变量 `landing` 为 `true` 当且仅当存在落地节点（`landingNodes.length > 0`）。只要出现落地节点，就会生成「落地节点」与「前置代理」组；全落地时地区分类为空，「前置代理」组仅保留 `DIRECT`。地区与低倍率分类始终只扫描非落地节点。
+`buildServiceCandidates()` 为「AI服务」和「谷歌服务」构建同一套候选。分组模式下候选包含地区组。`regex=false` 时枚举普通节点并提供 `DIRECT`；`regex=true` 时用 `include-all` 动态引入节点，展平模式下用 `empty-fallback: DIRECT` 处理空组。
 
-### 节点分类
+### 分流规则
 
-节点在进入配置构建阶段前，由 `analyzeNodes()` 经过四个独立维度的分类，产出一个 `NodeAnalysis`：
+规则先匹配境外 AI 域名和补充 AI 规则集，再将 Google 和 YouTube 流量分配给「谷歌服务」。Google Play 国内 CDN 在谷歌通用规则之前直连。启用去广告时，广告规则的目标是 `REJECT`。
 
-1. **落地/非落地** — 决定节点归属的代理组类型。当 `landing = true` 时，后续的国家和低价节点分类只扫描非落地节点（即落地节点不参与按国家分发）。
-2. **国家/地区** — 通过正则匹配节点名称中的地理位置关键字，将节点归入对应的国家/地区分组。匹配规则定义在 `countriesMeta` 中。
-3. **低价节点** — 匹配特定正则 (`LOW_COST_NODE_MATCHER`) 的节点归入低价策略组，供用户按需选用。
-4. **Tailscale** — `type: "tailscale"` 的节点单独归入 Tailscale 代理组；只有检测到此类节点时才生成该组及对应的规则。该组默认 `hidden: true`，且 Tailscale 节点不参与国家/低价分类与常规候选列表。
+GFWList 与 `MATCH` 规则使用 Mihomo 自动创建的内置 `GLOBAL`。内置组初次使用时选中 `DIRECT`，用户可通过客户端选择其他候选。[Mihomo 内置代理组说明](https://wiki.metacubex.one/config/proxy-groups/built-in/#global)
 
-这些分类维度相互独立，构建阶段通过组合它们来生成完整的代理组树。
+### 链式代理
 
-分类结果还会派生 `regionLayout`：通过 `threshold` 的地区数 ≥ 2 时为 `grouped`，为每个地区生成 `${地区}节点` 组，并保留「手动选择」组；不足 2 个时为 `flattened`，不生成任何地区组，`选择代理`、`自动选择`、`故障转移` 直接引用非落地节点（不含 Tailscale），同时不再生成与 `选择代理` 高度重合的「手动选择」组。服务组同样按 `regionLayout.groupedCountries` 判断目标地区组是否存在，避免引用已展平的地区组；展平模式下服务组的 `defaultProxies` / `defaultProxiesDirect` 也不再引用 `选择代理`，而是直接携带同一份展平节点来源。若存在「低倍率节点」组，「静态资源」组会将其置于候选首位，其余候选保持正常顺序。
+`buildProxies()` 保留指向实际节点的 `dialer-proxy`。如果节点引用旧版生成的「前置代理」而订阅中没有同名节点，输出配置将该引用改为 `DIRECT`。
 
 ### Tailscale 集成
 
-当订阅中存在 `type: "tailscale"` 的节点时，脚本会：
+服务组和地区组都排除已识别的 Tailscale 节点。正则模式下用 `exclude-filter` 记录需要排除的节点名。
 
-- 创建只包含 Tailscale 节点的「Tailscale」代理组（默认 `hidden: true`）；
-- 将 Tailscale 节点从「手动选择」、展平模式下的 `选择代理` / `自动选择` / `故障转移` / 服务组、地区组、低倍率组及「前置代理」等常规候选中排除（`regex=true` 时通过 `exclude-filter` 排除）；
-- 为 `100.64.0.0/10`、`fd7a:115c:a1e0::/48` 和 `ts.net` 添加定向分流规则；
-- Tailscale 存在时不排除对应地址段，使其能够交由 Tailscale 代理组处理；不存在时则排除这些地址段，避免无效的路由进入 TUN。
-
-没有 Tailscale 节点时，上述代理组和分流规则不会生成；TUN 仍输出统一的基础配置，并额外排除 Tailscale 地址段与局域网地址段。
+组装阶段选取首个名称可写入规则的 Tailscale 节点，跳过保留名称 `GLOBAL`、含逗号或首尾含空白的名称。找到目标时，`100.64.0.0/10`、`fd7a:115c:a1e0::/48` 和 `ts.net` 的分流规则直接引用该节点，TUN 接管这两段地址。没有可用目标时，TUN 将这两段地址加入路由排除列表。
 
 ### 数据流
 
 - **分类结果即唯一数据源**：`analyzeNodes()` 一次性返回 `NodeAnalysis`，后续构建阶段不再回读 `config.proxies`，保证判定依据可追溯。
-- **`NODE_SUFFIX` 仅在展示层添加**：`"节点"` 后缀（如「香港」→「香港节点」）只在 `buildBaseLists()` 与 `buildProxyGroups()` 中通过 `countryGroupName()` 拼接，分类层完全不涉及此概念。
-- **数据优于标志**：接收节点信息的参数统一使用具体数据（如 `landingNodes: ProxyNode[]`、`countryNodes: Record<string, ProxyNode[]>`）而非布尔值；布尔标志（如 `landing`）由数据推导得出。
-- **节点字段重写仅在组装层**：`udp` 参数由 `buildProxies()` 在 `assembleConfig()` 输出 `proxies` 时改写各节点的 `udp` 字段；节点分类与代理组构建不依赖 `udp` 字段，地区划分、链式代理判定与候选列表均不受影响。
+- **`NODE_SUFFIX` 仅在展示层添加**：`"节点"` 后缀（如「香港」→「香港节点」）在 `buildServiceCandidates()` 与 `buildProxyGroups()` 中通过 `countryGroupName()` 拼接。
+- **Tailscale 目标复用**：`assembleConfig()` 根据同一个目标节点生成分流规则和 TUN 地址段排除列表。
+- **节点字段重写仅在组装层**：`assembleConfig()` 通过 `buildProxies()` 改写输出节点的 UDP 参数及旧版前置代理引用。
 
 ### args 的默认值
 
@@ -185,7 +176,7 @@ flowchart TD
 | `grouptype` | select / url-test / load-balance | 3 |
 | `adblock` | 0 / 1 / 2 / 3 | 4 |
 
-共计 2⁶ × 3 × 4 = 768 个 YAML 文件。`landing` 不在 FLAGS 中——YAML 生成器使用 `fake_proxies.json` 中的模拟节点数据自动判定。生成时固定启用 `regex: true`，因为静态配置无法预知实际订阅的节点名称。模拟数据覆盖多个地区，因此静态 YAML 产物仍走分组模式；展平分支由单元测试覆盖。
+共计 2⁶ × 3 × 4 = 768 个 YAML 文件。生成时固定启用 `regex: true`，由 Mihomo 在运行时根据订阅填充节点。模拟数据覆盖多个地区，因此静态 YAML 产物使用分组模式。展平模式由单元测试覆盖。
 
 `udp` 刻意不纳入参数组合：生成器在写出前会删除 `proxies`，节点级 UDP 改写对静态产物完全不可见，纳入组合只会使文件数乘以 3 而内容不变。该参数仅作用于 JS 动态覆写。
 
@@ -197,7 +188,7 @@ flowchart TD
 
 ### JS 动态覆写（convert.js）
 
-**主要模式。** 运行于 Substore 等订阅转换工具的脚本执行环境（如 Loon、Surge 的脚本功能）。脚本动态分析上游订阅传入的**真实代理节点列表**，根据节点名称中的地理位置关键字和属性字段（如 `dialer-proxy`）实时分类，并生成包含完整代理组、规则、DNS 及 TUN 配置的 Clash 配置。
+**主要模式。** 运行于 Substore 等订阅转换工具的脚本执行环境。脚本动态分析上游订阅传入的真实代理节点列表，通过节点名称和 `type` 字段分类，并生成代理组、规则、DNS 和 TUN 配置。
 
 这是推荐的使用方式，原因在于：
 
@@ -213,7 +204,7 @@ flowchart TD
 
 YAML 模式的特点：
 
-- 地区组使用正则过滤（`include-all` + `filter`），「手动选择」组使用 `include-all`，而非枚举具体节点名称——这是静态文件无法预知真实节点列表的必然选择
+- 地区组使用正则过滤（`include-all` + `filter`），两个服务组使用 `include-all` 引入运行时的订阅节点
 - 所有参数组合已预编译，用户只需选择对应的 YAML 文件 URL
 - 不依赖脚本运行时，兼容性最广
 
