@@ -117,7 +117,9 @@ flowchart TD
 
 ### 分流规则
 
-规则先匹配境外 AI 域名和补充 AI 规则集，再将 Google 和 YouTube 流量分配给「谷歌服务」。Google Play 国内 CDN 在谷歌通用规则之前直连。启用去广告时，广告规则的目标是 `REJECT`。
+启用去广告时，`ADBlock` 与 `AdditionalFilter` 在服务分流前拦截命中的流量。`alibaba`、`tencent`、`xiaohongshu` 和 `bytedance` GeoSite 规则随后将这些平台的流量送往 `DIRECT`。`bytedance` 包含抖音等相关服务，千问另用 `qianwen.com` 和 `qwen.ai` 的域名后缀匹配。[字节跳动域名集](https://github.com/v2fly/domain-list-community/blob/master/data/bytedance)
+
+其后匹配境外 AI 域名和补充 AI 规则集，再将 Google 和 YouTube 流量分配给「谷歌服务」。Google Play 国内 CDN 在谷歌通用规则之前直连。
 
 GFWList 与 `MATCH` 规则使用 Mihomo 自动创建的内置 `GLOBAL`。内置组初次使用时选中 `DIRECT`，用户可通过客户端选择其他候选。[Mihomo 内置代理组说明](https://wiki.metacubex.one/config/proxy-groups/built-in/#global)
 

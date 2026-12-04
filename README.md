@@ -110,6 +110,7 @@ https://raw.githubusercontent.com/powerfullz/override-rules/refs/heads/preview/c
 
 配置只生成「AI服务」「谷歌服务」和达到阈值的地区组。两个服务组可独立选择出口。
 
+- 阿里、腾讯、小红书和字节跳动相关域名直连。字节跳动规则覆盖抖音、豆包、飞书、剪映和 TikTok，阿里规则也单独覆盖千问。这些直连规则排在广告与 QUIC 拦截之后、AI 与谷歌分流之前。[字节跳动域名集](https://github.com/v2fly/domain-list-community/blob/master/data/bytedance)
 - `AI服务` 匹配 GeoSite 的境外 AI 类别和补充 AI 规则集，优先于谷歌规则。
 - `谷歌服务` 包含 Google 和 YouTube。Google Play 国内 CDN 继续直连。
 - GFWList 命中的流量和其他未命中规则的流量走 Mihomo 内置的 `GLOBAL`。首次使用时默认选择 `DIRECT`，可在客户端的 `GLOBAL` 中选择地区组或节点。[Mihomo 内置代理组说明](https://wiki.metacubex.one/config/proxy-groups/built-in/#global)
