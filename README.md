@@ -62,6 +62,7 @@
 *   `full`：生成完整配置（适合纯内核启动，默认 false）
 *   `keepalive`：启用 TCP Keep Alive（默认 false）[^fn2]
 *   `fakeip`：DNS 增强模式使用 `fake-ip` 而不是 `redir-host`（开启后可能有助于解决 TUN 模式无法上网的问题；未传参时默认 `true`，显式传 `false` 时使用 `redir-host`）
+*   `doh` 指定国内域名和 `DIRECT` 出口解析使用的 HTTPS DNS 地址，默认 `https://dns.alidns.com/dns-query`。适用于 `fake-ip` 和 `redir-host`，详见下方示例。
 *   `quic`：允许 QUIC 流量（UDP 443，默认 false）[^quic]
 *   `regex`：启用后，地区组和两个服务组通过 `include-all` 动态引入节点，地区组另用 `filter` 匹配地区（默认 false）[^regex]
 *   `tun`：启用 TUN 模式（gvisor 栈，自动配置路由排除地址与 DNS 劫持，默认 false）
@@ -89,6 +90,10 @@
 https://cdn.jsdelivr.net/gh/powerfullz/override-rules/convert.min.js#grouptype=1
 ```
 
+可在脚本链接末尾加上 `#doh=https://doh.pub/dns-query` 选择其他国内 DoH 服务，也可用 `&` 与其他脚本参数连接。
+
+`doh` 接受一个绝对 `https://` 地址，支持域名或 IP、自定义端口和路径。输入为空或无效时使用默认值，含用户名、密码、`?` 查询或 `#` 片段的地址也会回退。可用 `encodeURIComponent()` 编码整个参数值来保留路径中的转义字符。例如，自建地址 `https://dns.example.com:8443/custom%20path/dns-query` 可写成 `#doh=https%3A%2F%2Fdns.example.com%3A8443%2Fcustom%2520path%2Fdns-query`。
+
 如果想第一时间体验最新加入的 ~~Bug~~ 功能，可以使用 preview 分支的 Github Raw 链接：
 
 ```
@@ -98,6 +103,8 @@ https://raw.githubusercontent.com/powerfullz/override-rules/refs/heads/preview/c
 ### 关于 DNS 泄露的说明
 
 很多人问用了这覆写规则跑 DNS 泄露测试说会泄露，为此我写了一篇文章澄清一些误解，具体请看[「关于 DNS 泄露及其相关误解的说明」](https://blog.l3zc.com/2026/05/dns-leak-misunderstanding/)。
+
+`doh` 写入 `dns.nameserver-policy` 的 `geosite:cn` 策略和 `dns.direct-nameserver`。脚本用此地址覆盖上游同名国内策略，保留上游更具体的域名策略以及现有的通用 DNS 和境外回退 DNS。[Mihomo DNS 配置](https://wiki.metacubex.one/config/dns/)
 
 ### 代理组与分流
 
@@ -157,6 +164,8 @@ https://cdn.jsdelivr.net/gh/powerfullz/override-rules@v0.1.0/yamls/config_gt-0_a
 ```
 
 *注：CI 仅套用了一份虚拟的 `fake_proxies.json` 来模拟生成 YAML，因此它无法像 JS 动态脚本那样根据你的实际节点智能生成专属分组策略，只能保守地包含常用的国家/地区。为了最高效的分流体验，仍强烈推荐使用 JS 覆写。*
+
+静态 YAML 统一采用默认国内 DoH。要通过链接参数自定义地址，请用 JS 动态覆写。
 
 ### 如何自定义与贡献
 

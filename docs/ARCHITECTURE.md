@@ -144,12 +144,15 @@ GFWList 与 `MATCH` 规则使用 Mihomo 自动创建的内置 `GLOBAL`。内置�
 
 - `grouptype=1`（`url-test`）；若未指定 `grouptype`，仍兼容旧的 `loadbalance` 参数；
 - `fakeip=true`；
+- `doh` 默认为 `https://dns.alidns.com/dns-query`；
 - `threshold=2`，少于两个节点的地区不会生成地区组；过滤后不足 2 个地区时整体展平；
 - `adblock=3`（AWAvenue 去广告规则）；
 - `udp=1`（保持节点 `udp` 字段原样，不注入也不改写）；
 - `ipv6`、`full`、`keepalive`、`quic`、`regex`、`tun` 默认关闭。
 
 布尔参数接受 `true`/`false` 和 `1`/`0` 形式；`grouptype`、`adblock`、`udp` 为多态数字参数，在 `parse.ts` 中做白名单校验，非法值回退默认值。
+
+`doh` 接受单个绝对 HTTPS 地址，可指定端口和路径。缺失、地址无效或包含凭据、查询、片段时回退默认值。解析阶段去除首尾空白，兼容按整个参数值编码的地址以及 SubStore 已解码的地址，并保留路径的转义字符。
 
 ### 上游配置继承
 
@@ -160,6 +163,8 @@ GFWList 与 `MATCH` 规则使用 Mihomo 自动创建的内置 `GLOBAL`。内置�
 - 脚本生成的 DNS 核心设置（如增强模式、IPv6 开关和默认 DNS 列表）保持优先级。
 
 这样既能维持脚本的统一 DNS 行为，也能保留订阅提供方针对特定域名的策略。
+
+`buildDns()` 将 `doh` 解析得到的地址写入 `nameserver-policy` 的 `geosite:cn` 键和 `direct-nameserver`。两个增强模式共用这套逻辑。构建时将生成的 `geosite:cn` 策略放在继承的策略之后，并覆盖上游同名键。现有的 `nameserver` 和 `fallback` 列表继续提供通用与回退解析。[Mihomo DNS 配置](https://wiki.metacubex.one/config/dns/)
 
 ### YAML Generator 的参数
 
@@ -179,6 +184,8 @@ GFWList 与 `MATCH` 规则使用 Mihomo 自动创建的内置 `GLOBAL`。内置�
 共计 2⁶ × 3 × 4 = 768 个 YAML 文件。生成时固定启用 `regex: true`，由 Mihomo 在运行时根据订阅填充节点。模拟数据覆盖多个地区，因此静态 YAML 产物使用分组模式。展平模式由单元测试覆盖。
 
 `udp` 刻意不纳入参数组合：生成器在写出前会删除 `proxies`，节点级 UDP 改写对静态产物完全不可见，纳入组合只会使文件数乘以 3 而内容不变。该参数仅作用于 JS 动态覆写。
+
+静态 YAML 的国内 DoH 采用 `args/schema.ts` 中的默认地址。自定义 `doh` 地址只通过 JS 动态覆写的 URL 参数传入。
 
 ---
 

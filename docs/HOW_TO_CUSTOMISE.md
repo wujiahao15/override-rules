@@ -47,6 +47,8 @@ export const ARG_DEFAULTS = {
 
 多态数字参数（`grouptype`、`adblock`、`udp`）在 `args/parse.ts` 中做白名单校验，非法值回退 `ARG_DEFAULTS` 中的默认值。新增此类参数时请沿用该模式，不要用 `as` 类型断言绕过校验，否则非法输入会直接流入构建层。
 
+要为 Fork 设置默认国内 DoH，在 `args/schema.ts` 中将 `ARG_DEFAULTS.domesticDoH` 换成你的 HTTPS 解析地址，再重新构建。地址可以包含自定义端口和路径。静态 YAML 和未传入有效 `doh` 值的 JS 动态覆写采用此默认值。要为单个订阅换地址，可按 [README 的 JS 覆写示例](../README.md#js-覆写使用示例)传入 `doh`。
+
 ## 调整代理组
 
 服务组的名称、图标和输出顺序由 `catalog/group-names.ts`、`catalog/icons.ts` 与 `catalog/service-groups.ts` 定义。各服务组共用 `builders/selectors.ts` 中生成的候选列表。
