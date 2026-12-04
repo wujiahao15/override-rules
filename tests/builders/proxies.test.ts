@@ -40,4 +40,21 @@ describe("buildProxies", () => {
             assert.strictEqual(proxy.udp, true);
         }
     });
+
+    it("旧前置代理名称失去目标时回退到 DIRECT，且不修改输入", () => {
+        const nodes = [{ name: "落地节点 A", "dialer-proxy": "前置代理" }];
+
+        assert.equal(buildProxies(nodes, 2)[0]["dialer-proxy"], "DIRECT");
+        assert.deepEqual(nodes, [{ name: "落地节点 A", "dialer-proxy": "前置代理" }]);
+    });
+
+    it("保留指向显式代理节点的 dialer-proxy", () => {
+        const nodes = [
+            { name: "前置代理" },
+            { name: "落地节点 A", "dialer-proxy": "前置代理" },
+            { name: "落地节点 B", "dialer-proxy": "落地节点 A" },
+        ];
+
+        assert.deepEqual(buildProxies(nodes, 1), nodes);
+    });
 });

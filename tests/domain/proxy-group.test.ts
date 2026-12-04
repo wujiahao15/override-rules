@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-    buildGroupByType,
-    fallbackGroup,
-    selectAllGroup,
-    selectGroup,
-    urlTestGroup,
-} from "../../domain/proxy-group";
+import { buildGroupByType, selectGroup } from "../../domain/proxy-group";
 
 describe("buildGroupByType", () => {
     it("groupType=0 生成 select 组", () => {
@@ -96,29 +90,20 @@ describe("buildGroupByType", () => {
     });
 });
 
-describe("固定结构代理组", () => {
-    it("selectGroup（含 include-all）键顺序", () => {
-        assert.deepEqual(Object.keys(selectGroup("n", "i", ["a"], true)), [
-            "name",
-            "icon",
-            "type",
-            "include-all",
-            "proxies",
-        ]);
+describe("selectGroup", () => {
+    it("保留 include-all 和显式候选的键顺序", () => {
+        assert.deepEqual(
+            Object.keys(selectGroup("n", "i", { "include-all": true, proxies: ["a"] })),
+            ["name", "icon", "type", "include-all", "proxies"]
+        );
     });
 
-    it("selectAllGroup 仅输出 include-all，不包含 proxies", () => {
-        assert.deepEqual(Object.keys(selectAllGroup("n", "i")), [
-            "name",
-            "icon",
-            "type",
-            "include-all",
-        ]);
-        assert.equal(selectAllGroup("n", "i").proxies, undefined);
-    });
-
-    it("selectAllGroup 可附加 exclude-filter", () => {
-        const group = selectAllGroup("n", "i", "^(?:Tailscale出口)$");
+    it("动态候选保留排除正则和空组兜底", () => {
+        const group = selectGroup("n", "i", {
+            "include-all": true,
+            "exclude-filter": "^(?:Tailscale出口)$",
+            "empty-fallback": "DIRECT",
+        });
 
         assert.deepEqual(Object.keys(group), [
             "name",
@@ -126,59 +111,14 @@ describe("固定结构代理组", () => {
             "type",
             "include-all",
             "exclude-filter",
+            "empty-fallback",
         ]);
         assert.equal(group["exclude-filter"], "^(?:Tailscale出口)$");
-    });
-
-    it("selectGroup 仅在 hidden=true 时输出 hidden 字段", () => {
-        const visible = selectGroup("n", "i", ["a"]);
-        assert.equal(visible.hidden, undefined);
-        assert.deepEqual(Object.keys(visible), ["name", "icon", "type", "proxies"]);
-
-        const hidden = selectGroup("n", "i", ["a"], false, true);
-        assert.equal(hidden.hidden, true);
-        assert.deepEqual(Object.keys(hidden), ["name", "icon", "type", "hidden", "proxies"]);
-    });
-
-    it("selectGroup 空候选回退到 DIRECT", () => {
-        assert.deepEqual(selectGroup("n", "i", []).proxies, ["DIRECT"]);
-    });
-
-    it("urlTestGroup 空候选回退到 DIRECT", () => {
-        assert.deepEqual(urlTestGroup("n", "i", []).proxies, ["DIRECT"]);
-    });
-
-    it("fallbackGroup 空候选回退到 DIRECT", () => {
-        assert.deepEqual(fallbackGroup("n", "i", []).proxies, ["DIRECT"]);
-    });
-
-    it("selectGroup include-all 且无候选时不补 DIRECT", () => {
-        const group = selectGroup("n", "i", [], true);
-        assert.deepEqual(Object.keys(group), ["name", "icon", "type", "include-all"]);
+        assert.equal(group["empty-fallback"], "DIRECT");
         assert.equal(group.proxies, undefined);
     });
 
-    it("urlTestGroup 键顺序", () => {
-        assert.deepEqual(Object.keys(urlTestGroup("n", "i", ["a"])), [
-            "name",
-            "icon",
-            "type",
-            "url",
-            "proxies",
-            "interval",
-            "tolerance",
-        ]);
-    });
-
-    it("fallbackGroup 键顺序", () => {
-        assert.deepEqual(Object.keys(fallbackGroup("n", "i", ["a"])), [
-            "name",
-            "icon",
-            "type",
-            "url",
-            "proxies",
-            "interval",
-            "tolerance",
-        ]);
+    it("空候选回退到 DIRECT", () => {
+        assert.deepEqual(selectGroup("n", "i", {}).proxies, ["DIRECT"]);
     });
 });

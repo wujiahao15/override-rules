@@ -33,14 +33,6 @@ export function parseNumber(value: unknown, defaultValue = 0): number {
 }
 
 /**
- * 接受任意数量的元素（包括嵌套数组），展平后过滤掉所有假值（false、null、undefined 等）。
- * @param elements - 任意数量的元素或元素数组，允许混入假值
- */
-export function buildList<T>(...elements: Array<T | T[] | false | null | undefined>): T[] {
-    return elements.flat().filter((item): item is T => Boolean(item));
-}
-
-/**
  * 类型谓词：过滤掉 null 值。
  * @param value - 待检查的值
  */

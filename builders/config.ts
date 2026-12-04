@@ -2,34 +2,18 @@
  * 最终配置组装：将节点、代理组、规则、DNS、TUN、Geo 数据源及上游字段拼装为最终 `ClashConfig`。
  */
 
-import { PROXY_GROUPS } from "../catalog/group-names";
-import { ICONS } from "../catalog/icons";
 import { adblockAlternatives, ruleSets } from "../catalog/rule-sets";
+import { PROXY_GROUPS } from "../catalog/group-names";
 import { buildDns } from "./dns";
 import { buildFullConfig } from "./full-config";
 import { geoxUrl } from "./geox";
+import { buildProxies } from "./proxies";
 import { buildRules } from "./rules";
 import { snifferConfig } from "./sniffer";
 import { buildTunConfig } from "./tun";
 import type { AdblockSource, FeatureFlags } from "../types/args";
 import type { ClashConfig } from "../types/clash";
 import type { NodeAnalysis, ProxyGroup } from "../types/proxy";
-import { buildProxies } from "./proxies";
-
-/**
- * 追加 GLOBAL 代理组：其候选为它之前的所有代理组。
- */
-function appendGlobalGroup(groups: ProxyGroup[]): ProxyGroup[] {
-    const global: ProxyGroup = {
-        name: PROXY_GROUPS.GLOBAL,
-        icon: ICONS.global,
-        "include-all": true,
-        type: "select",
-        proxies: groups.map((group) => group.name),
-    };
-
-    return [...groups, global];
-}
 
 /** 组装最终配置所需的上下文数据。 */
 export interface AssembleConfigInput {
@@ -60,19 +44,23 @@ export function assembleConfig(
         3: adblockAlternatives[3],
     };
     const adblockProvider = providersBySource[flags.adblockSource];
+    // Mihomo 以逗号分隔规则字段，并去除字段首尾空白。
+    const tailscaleTarget = nodes.tailscaleNodes.find(
+        ({ name }) => name !== PROXY_GROUPS.GLOBAL && !name.includes(",") && name === name.trim()
+    )?.name;
 
     return {
         proxies: buildProxies(nodes.allNodes, flags.forceUDP),
         ...(config.hosts !== undefined && { hosts: config.hosts }),
         ...(flags.fullConfig && buildFullConfig(flags)),
-        "proxy-groups": appendGlobalGroup(proxyGroups),
+        "proxy-groups": proxyGroups,
         "rule-providers": {
             ...baseRuleSets,
             ...(adblockProvider && { ADBlock: adblockProvider, AdditionalFilter }),
         },
         rules: buildRules({
             quicEnabled: flags.quicEnabled,
-            hasTailscale: nodes.hasTailscale,
+            tailscaleTarget,
             adblockSource: flags.adblockSource,
         }),
         sniffer: snifferConfig,
@@ -81,7 +69,7 @@ export function assembleConfig(
             ipv6Enabled: flags.ipv6Enabled,
             upstreamDns: config.dns,
         }),
-        tun: buildTunConfig(flags.tunEnabled, nodes.hasTailscale),
+        tun: buildTunConfig(flags.tunEnabled, tailscaleTarget !== undefined),
         "geodata-mode": true,
         "geox-url": geoxUrl,
     };

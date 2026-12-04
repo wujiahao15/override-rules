@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { buildList, isNotNull, parseBool, parseNumber } from "../../utils/primitives";
+import { isNotNull, parseBool, parseNumber } from "../../utils/primitives";
 
 describe("parseBool", () => {
     it("支持 boolean 与字符串形式", () => {
@@ -28,17 +28,6 @@ describe("parseNumber", () => {
         assert.equal(parseNumber(null, 5), 5);
         assert.equal(parseNumber(undefined, 5), 5);
         assert.equal(parseNumber("abc", 7), 7);
-    });
-});
-
-describe("buildList", () => {
-    it("展平嵌套数组并过滤假值", () => {
-        assert.deepEqual(buildList("a", ["b", "c"], false, null, undefined, "d"), [
-            "a",
-            "b",
-            "c",
-            "d",
-        ]);
     });
 });
 
