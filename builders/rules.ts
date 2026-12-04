@@ -35,6 +35,13 @@ export function buildRules({
         "GEOIP,private,DIRECT,no-resolve",
         adblockSource > 0 ? ruleSet("ADBlock", "REJECT") : null,
         adblockSource > 0 ? ruleSet("AdditionalFilter", "REJECT") : null,
+        "GEOSITE,alibaba,DIRECT",
+        "DOMAIN-SUFFIX,qianwen.com,DIRECT",
+        "DOMAIN-SUFFIX,qwen.ai,DIRECT",
+        "GEOSITE,tencent,DIRECT",
+        "GEOSITE,xiaohongshu,DIRECT",
+        // 字节跳动域名集已包含抖音。
+        "GEOSITE,bytedance,DIRECT",
         `GEOSITE,category-ai-!cn,${PROXY_GROUPS.AI_SERVICE}`,
         ruleSet("AIServices", PROXY_GROUPS.AI_SERVICE),
         ruleSet("SteamFix", "DIRECT"),

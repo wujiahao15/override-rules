@@ -47,6 +47,12 @@ describe("buildRules", () => {
         const rules = buildRules({ quicEnabled: true, adblockSource: 0 });
         assert.deepEqual(rules, [
             "GEOIP,private,DIRECT,no-resolve",
+            "GEOSITE,alibaba,DIRECT",
+            "DOMAIN-SUFFIX,qianwen.com,DIRECT",
+            "DOMAIN-SUFFIX,qwen.ai,DIRECT",
+            "GEOSITE,tencent,DIRECT",
+            "GEOSITE,xiaohongshu,DIRECT",
+            "GEOSITE,bytedance,DIRECT",
             "GEOSITE,category-ai-!cn,AI服务",
             "RULE-SET,AIServices,AI服务",
             "RULE-SET,SteamFix,DIRECT",
@@ -70,6 +76,10 @@ describe("buildRules", () => {
             const rules = buildRules({ quicEnabled: true, adblockSource });
             assert.ok(rules.includes("RULE-SET,ADBlock,REJECT"));
             assert.ok(rules.includes("RULE-SET,AdditionalFilter,REJECT"));
+            assert.ok(
+                rules.indexOf("RULE-SET,AdditionalFilter,REJECT") <
+                    rules.indexOf("GEOSITE,alibaba,DIRECT")
+            );
         }
     });
 });
