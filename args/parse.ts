@@ -6,6 +6,29 @@ import { parseBool, parseNumber } from "../utils/primitives";
 import { ARG_DEFAULTS } from "./schema";
 import type { AdblockSource, FeatureFlags, GroupType, ScriptArgs, ForceUDP } from "../types/args";
 
+const DOH_ENDPOINT =
+    /^https:\/\/(?:\[[\da-f:.]+\]|[\p{L}\p{N}][\p{L}\p{N}._-]*)(?::(?<port>\d{1,5}))?(?:\/[^?#\\\s\p{Cc}]*)?$/iu;
+
+/** 兼容只提供 ECMAScript 内建对象的脚本宿主。 */
+function parseDomesticDoH(raw: unknown): string {
+    if (typeof raw !== "string") return ARG_DEFAULTS.domesticDoH;
+
+    let endpoint = raw.trim();
+    if (/^https%3a/i.test(endpoint)) {
+        try {
+            endpoint = decodeURIComponent(endpoint);
+        } catch {
+            return ARG_DEFAULTS.domesticDoH;
+        }
+    }
+
+    const match = DOH_ENDPOINT.exec(endpoint);
+    if (!match || /%(?![\da-f]{2})/i.test(endpoint)) return ARG_DEFAULTS.domesticDoH;
+
+    const port = Number(match.groups?.port ?? 443);
+    return port > 0 && port <= 65535 ? endpoint : ARG_DEFAULTS.domesticDoH;
+}
+
 /**
  * 解析 `grouptype` 参数，并向后兼容旧的 `loadbalance` 参数。
  * - `grouptype`：0=select，1=url-test，2=load-balance，优先级最高；
@@ -60,6 +83,7 @@ export function buildFeatureFlags(args: ScriptArgs): FeatureFlags {
         fullConfig: parseBool(args.full, ARG_DEFAULTS.fullConfig),
         keepAliveEnabled: parseBool(args.keepalive, ARG_DEFAULTS.keepAliveEnabled),
         fakeIPEnabled: parseBool(args.fakeip, ARG_DEFAULTS.fakeIPEnabled),
+        domesticDoH: parseDomesticDoH(args.doh),
         quicEnabled: parseBool(args.quic, ARG_DEFAULTS.quicEnabled),
         regexFilter: parseBool(args.regex, ARG_DEFAULTS.regexFilter),
         tunEnabled: parseBool(args.tun, ARG_DEFAULTS.tunEnabled),

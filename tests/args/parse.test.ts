@@ -13,6 +13,7 @@ describe("buildFeatureFlags", () => {
         assert.equal(flags.fullConfig, ARG_DEFAULTS.fullConfig);
         assert.equal(flags.keepAliveEnabled, ARG_DEFAULTS.keepAliveEnabled);
         assert.equal(flags.fakeIPEnabled, ARG_DEFAULTS.fakeIPEnabled);
+        assert.equal(flags.domesticDoH, ARG_DEFAULTS.domesticDoH);
         assert.equal(flags.quicEnabled, ARG_DEFAULTS.quicEnabled);
         assert.equal(flags.regexFilter, ARG_DEFAULTS.regexFilter);
         assert.equal(flags.tunEnabled, ARG_DEFAULTS.tunEnabled);
@@ -41,6 +42,37 @@ describe("buildFeatureFlags", () => {
 
     it("fakeip 显式传 false 时关闭", () => {
         assert.equal(buildFeatureFlags({ fakeip: "false" }).fakeIPEnabled, false);
+    });
+
+    it("解析 DoH 地址并保留路径转义", () => {
+        const endpoint = "https://resolver.example:8443/profile%20name/dns-query";
+
+        assert.equal(buildFeatureFlags({ doh: ` ${endpoint} ` }).domesticDoH, endpoint);
+        assert.equal(
+            buildFeatureFlags({ doh: encodeURIComponent(endpoint) }).domesticDoH,
+            endpoint
+        );
+        assert.equal(
+            buildFeatureFlags({ doh: "https://[2001:db8::1]/dns-query" }).domesticDoH,
+            "https://[2001:db8::1]/dns-query"
+        );
+    });
+
+    it("不接受未加密、带片段或格式错误的 DoH 地址", () => {
+        for (const doh of [
+            "",
+            "http://resolver.example/dns-query",
+            "223.5.5.5",
+            "https:///dns-query",
+            "https://resolver.example:65536/dns-query",
+            "https://user@resolver.example/dns-query",
+            "https://resolver.example/dns-query#GLOBAL",
+            "https://resolver.example/dns-query?profile=1",
+            "https://resolver.example/dns-query%ZZ",
+            "https%3A%2F%2Fresolver.example%ZZ",
+        ]) {
+            assert.equal(buildFeatureFlags({ doh }).domesticDoH, ARG_DEFAULTS.domesticDoH, doh);
+        }
     });
 
     it("解析 adblock 的合法取值", () => {

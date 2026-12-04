@@ -67,6 +67,7 @@ export function assembleConfig(
         dns: buildDns({
             fakeIPEnabled: flags.fakeIPEnabled,
             ipv6Enabled: flags.ipv6Enabled,
+            domesticDoH: flags.domesticDoH,
             upstreamDns: config.dns,
         }),
         tun: buildTunConfig(flags.tunEnabled, tailscaleTarget !== undefined),

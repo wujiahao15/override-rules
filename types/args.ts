@@ -10,6 +10,7 @@ export interface ScriptArgs {
     full?: string;
     keepalive?: string;
     fakeip?: string;
+    doh?: string;
     quic?: string;
     regex?: string;
     threshold?: string;
@@ -33,6 +34,7 @@ export interface FeatureFlags {
     fullConfig: boolean;
     keepAliveEnabled: boolean;
     fakeIPEnabled: boolean;
+    domesticDoH: string;
     quicEnabled: boolean;
     regexFilter: boolean;
     countryThreshold: number;

@@ -94,6 +94,15 @@ describe("assembleConfig", () => {
         assert.equal(result["mixed-port"], undefined);
     });
 
+    it("将 doh 参数传给最终 DNS 配置", () => {
+        const doh = "https://resolver.example/dns-query";
+        const result = run({ doh, fakeip: "false" }, CONFIG);
+
+        assert.equal(result.dns?.["enhanced-mode"], "redir-host");
+        assert.equal(result.dns?.["nameserver-policy"]?.["geosite:cn"], doh);
+        assert.deepEqual(result.dns?.["direct-nameserver"], [doh]);
+    });
+
     it("Tailscale 规则直接引用节点，服务组和地区组排除该节点", () => {
         const result = run(
             { regex: "true" },

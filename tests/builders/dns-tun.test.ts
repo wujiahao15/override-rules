@@ -1,27 +1,43 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { ARG_DEFAULTS } from "../../args/schema";
 import { buildDns } from "../../builders/dns";
 import { buildTunConfig } from "../../builders/tun";
+import { DEFAULT_FALLBACK_DNS, DEFAULT_NAMESERVERS } from "../../catalog/dns";
+
+const DEFAULT_DNS = { ipv6Enabled: false, domesticDoH: ARG_DEFAULTS.domesticDoH };
 
 describe("buildDns", () => {
     it("fake-ip 模式包含 fake-ip-filter", () => {
-        const dns = buildDns({ fakeIPEnabled: true, ipv6Enabled: false });
+        const dns = buildDns({ ...DEFAULT_DNS, fakeIPEnabled: true });
         assert.equal(dns["enhanced-mode"], "fake-ip");
         assert.ok(Array.isArray(dns["fake-ip-filter"]));
         assert.ok(dns["fake-ip-filter"]?.length);
     });
 
     it("redir-host 模式不含 fake-ip-filter", () => {
-        const dns = buildDns({ fakeIPEnabled: false, ipv6Enabled: false });
+        const dns = buildDns({ ...DEFAULT_DNS, fakeIPEnabled: false });
         assert.equal(dns["enhanced-mode"], "redir-host");
         assert.equal(dns["fake-ip-filter"], undefined);
     });
 
-    it("继承上游 nameserver-policy 与 fake-ip-filter", () => {
+    it("两个 DNS 模式均为国内域名和 DIRECT 出口使用指定的 DoH", () => {
+        const domesticDoH = "https://resolver.example/dns-query";
+        for (const fakeIPEnabled of [true, false]) {
+            const dns = buildDns({ fakeIPEnabled, ipv6Enabled: false, domesticDoH });
+
+            assert.deepEqual(dns["nameserver-policy"], { "geosite:cn": domesticDoH });
+            assert.deepEqual(dns["direct-nameserver"], [domesticDoH]);
+            assert.deepEqual(dns.nameserver, DEFAULT_NAMESERVERS);
+            assert.deepEqual(dns.fallback, DEFAULT_FALLBACK_DNS);
+        }
+    });
+
+    it("保留上游其他域名策略和 fake-ip-filter，国内策略使用脚本参数", () => {
         const dns = buildDns({
+            ...DEFAULT_DNS,
             fakeIPEnabled: true,
-            ipv6Enabled: false,
             upstreamDns: {
                 enable: true,
                 ipv6: false,
@@ -29,18 +45,21 @@ describe("buildDns", () => {
                 "enhanced-mode": "fake-ip",
                 nameserver: [],
                 fallback: [],
-                "nameserver-policy": { "geosite:cn": ["223.5.5.5"] },
+                "nameserver-policy": { "geosite:cn": ["223.5.5.5"], "+.example.org": "system" },
                 "fake-ip-filter": ["+.example.org"],
             },
         });
-        assert.deepEqual(dns["nameserver-policy"], { "geosite:cn": ["223.5.5.5"] });
+        assert.deepEqual(Object.entries(dns["nameserver-policy"] ?? {}), [
+            ["+.example.org", "system"],
+            ["geosite:cn", DEFAULT_DNS.domesticDoH],
+        ]);
         assert.ok(dns["fake-ip-filter"]?.includes("+.example.org"));
     });
 
     it("继承上游 proxy-server-nameserver 并去重", () => {
         const dns = buildDns({
+            ...DEFAULT_DNS,
             fakeIPEnabled: false,
-            ipv6Enabled: false,
             upstreamDns: {
                 enable: true,
                 ipv6: false,
@@ -64,8 +83,8 @@ describe("buildDns", () => {
 
     it("继承上游 listen，保证本地 proxy-server-nameserver 可用", () => {
         const dns = buildDns({
+            ...DEFAULT_DNS,
             fakeIPEnabled: false,
-            ipv6Enabled: false,
             upstreamDns: {
                 enable: true,
                 ipv6: false,
@@ -83,8 +102,8 @@ describe("buildDns", () => {
 
     it("忽略格式错误或为空的上游 listen", () => {
         const dns = buildDns({
+            ...DEFAULT_DNS,
             fakeIPEnabled: false,
-            ipv6Enabled: false,
             upstreamDns: {
                 enable: true,
                 ipv6: false,
@@ -101,6 +120,7 @@ describe("buildDns", () => {
 
     it("脚本控制字段优先级高于上游", () => {
         const dns = buildDns({
+            ...DEFAULT_DNS,
             fakeIPEnabled: false,
             ipv6Enabled: true,
             upstreamDns: {
@@ -110,10 +130,12 @@ describe("buildDns", () => {
                 "enhanced-mode": "fake-ip",
                 nameserver: [],
                 fallback: [],
+                "direct-nameserver": ["119.29.29.29"],
             },
         });
         assert.equal(dns["enhanced-mode"], "redir-host");
         assert.equal(dns.ipv6, true);
+        assert.deepEqual(dns["direct-nameserver"], [DEFAULT_DNS.domesticDoH]);
     });
 });
 

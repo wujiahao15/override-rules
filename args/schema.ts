@@ -16,6 +16,8 @@ export const ARG_DEFAULTS = {
     keepAliveEnabled: false,
     // 使用 fake-ip 增强模式。
     fakeIPEnabled: true,
+    // 国内域名及 DIRECT 出口使用的 DoH 地址。
+    domesticDoH: "https://dns.alidns.com/dns-query",
     // 允许 QUIC（UDP 443）流量。
     quicEnabled: false,
     // 使用正则过滤模式。

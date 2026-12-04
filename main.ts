@@ -10,6 +10,7 @@ https://github.com/powerfullz/override-rules
 - full: 输出完整配置（适合纯内核启动，默认 false）
 - keepalive: 启用 tcp-keep-alive（默认 false）
 - fakeip: DNS 使用 FakeIP 模式（默认 true；传 false 时为 RedirHost）
+- doh: 国内域名及 DIRECT 出口使用的 HTTPS DoH 地址（默认 https://dns.alidns.com/dns-query）
 - quic: 允许 QUIC 流量（UDP 443，默认 false）
 - threshold: 地区节点数量小于该值时不显示分组（默认 2）
 - regex: 通过 include-all 动态导入节点，地区组再用 filter 按地区筛选（默认 false）

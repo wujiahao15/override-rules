@@ -50,6 +50,7 @@ function mergePolicyMap(
 
     const inherited: Record<string, DnsPolicyValue> = {};
     for (const [domain, value] of Object.entries(upstream)) {
+        if (current && Object.hasOwn(current, domain)) continue;
         if (typeof value === "string") {
             inherited[domain] = value;
             continue;
@@ -59,7 +60,8 @@ function mergePolicyMap(
         if (list) inherited[domain] = list;
     }
 
-    return { ...(current ?? {}), ...inherited };
+    // 保留上游其他域名策略的匹配顺序，再附加脚本的默认策略。
+    return { ...inherited, ...current };
 }
 
 /** 合并所有可继承的 Policy 字段。 */
@@ -123,7 +125,11 @@ function inheritDnsFields(generated: DnsConfig, upstream?: Partial<DnsConfig>): 
 }
 
 /** 生成脚本控制的核心 DNS 设置。 */
-function createBaseDnsConfig(mode: DnsConfig["enhanced-mode"], ipv6Enabled: boolean): DnsConfig {
+function createBaseDnsConfig(
+    mode: DnsConfig["enhanced-mode"],
+    ipv6Enabled: boolean,
+    domesticDoH: string
+): DnsConfig {
     return {
         enable: true,
         ipv6: ipv6Enabled,
@@ -131,6 +137,8 @@ function createBaseDnsConfig(mode: DnsConfig["enhanced-mode"], ipv6Enabled: bool
         "enhanced-mode": mode,
         nameserver: [...DEFAULT_NAMESERVERS],
         fallback: [...DEFAULT_FALLBACK_DNS],
+        "nameserver-policy": { "geosite:cn": domesticDoH },
+        "direct-nameserver": [domesticDoH],
         ...(mode === "fake-ip" && { "fake-ip-filter": [...FAKE_IP_FILTER] }),
     };
 }
@@ -139,16 +147,26 @@ function createBaseDnsConfig(mode: DnsConfig["enhanced-mode"], ipv6Enabled: bool
 export interface BuildDnsInput {
     fakeIPEnabled: boolean;
     ipv6Enabled: boolean;
+    domesticDoH: string;
     /** 上游订阅提供的 DNS 配置，将按字段规则继承或融合。 */
     upstreamDns?: Partial<DnsConfig>;
 }
 
 /**
- * 根据 fakeIP 与 IPv6 开关生成最终 DNS 配置，并合并上游允许继承的字段。
+ * 根据 DNS 开关及国内 DoH 地址生成配置，并合并上游允许继承的字段。
  * @param input - 详见 `BuildDnsInput`
  */
-export function buildDns({ fakeIPEnabled, ipv6Enabled, upstreamDns }: BuildDnsInput): DnsConfig {
-    const generated = createBaseDnsConfig(fakeIPEnabled ? "fake-ip" : "redir-host", ipv6Enabled);
+export function buildDns({
+    fakeIPEnabled,
+    ipv6Enabled,
+    domesticDoH,
+    upstreamDns,
+}: BuildDnsInput): DnsConfig {
+    const generated = createBaseDnsConfig(
+        fakeIPEnabled ? "fake-ip" : "redir-host",
+        ipv6Enabled,
+        domesticDoH
+    );
 
     return inheritDnsFields(generated, upstreamDns);
 }

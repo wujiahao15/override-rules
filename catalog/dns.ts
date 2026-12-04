@@ -94,7 +94,7 @@ export const FAKE_IP_FILTER: readonly string[] = [
     "+.apt-agent.com",
 ];
 
-/** 默认直连 DNS 服务器。 */
+/** 通用查询使用的 DNS 服务器。 */
 export const DEFAULT_NAMESERVERS: readonly string[] = [
     "system",
     "223.5.5.5",
